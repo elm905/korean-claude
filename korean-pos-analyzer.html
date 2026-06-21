@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>한국어 활용형 판별기</title>
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a1a;
+    --surface2: #222;
+    --border: #2e2e2e;
+    --text: #e8e6de;
+    --muted: #888;
+    --verb-bg: #0e2233;
+    --verb-border: #1a5276;
+    --verb-text: #5dade2;
+    --adj-bg: #1a2206;
+    --adj-border: #2d6a1a;
+    --adj-text: #52be80;
+    --err-bg: #2c1010;
+    --err-border: #7b2020;
+    --err-text: #e57373;
+    --warn-bg: #2c2200;
+    --warn-border: #7a5c00;
+    --warn-text: #f9a825;
+    --acc: #7c6fcd;
+    --acc2: #5a4fcf;
+    --mono: 'Courier New', monospace;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f4f0;
+      --surface: #ffffff;
+      --surface2: #f0efe8;
+      --border: #d4d2c8;
+      --text: #1a1a18;
+      --muted: #666;
+      --verb-bg: #e8f4fd;
+      --verb-border: #2196f3;
+      --verb-text: #1565c0;
+      --adj-bg: #edf7ed;
+      --adj-border: #4caf50;
+      --adj-text: #1b5e20;
+      --err-bg: #fdecea;
+      --err-border: #e53935;
+      --err-text: #b71c1c;
+      --warn-bg: #fffde7;
+      --warn-border: #f9a825;
+      --warn-text: #e65100;
+    }
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem 4rem;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+    max-width: 700px;
+  }
+
+  .logo {
+    display: inline-block;
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--acc);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+    border: 1px solid var(--acc2);
+    padding: 4px 12px;
+    border-radius: 20px;
+  }
+
+  h1 {
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.5rem;
+    color: var(--text);
+  }
+
+  .subtitle {
+    font-size: 0.88rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .main-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 2rem;
+    width: 100%;
+    max-width: 700px;
+    margin-bottom: 1.5rem;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 0.75rem;
+    align-items: stretch;
+  }
+
+  #word-input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.85rem 1.1rem;
+    font-size: 1.2rem;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.15s;
+    font-family: inherit;
+  }
+
+  #word-input:focus { border-color: var(--acc); }
+  #word-input::placeholder { color: var(--muted); font-size: 1rem; }
+
+  .analyze-btn {
+    background: var(--acc2);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 0 1.4rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+    white-space: nowrap;
+    font-family: inherit;
+  }
+
+  .analyze-btn:hover { background: var(--acc); }
+  .analyze-btn:active { transform: scale(0.97); }
+
+  .examples {
+    margin-top: 1rem;
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .ex-label {
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+
+  .ex-chip {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 3px 12px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    transition: border-color 0.1s, color 0.1s;
+    color: var(--muted);
+  }
+
+  .ex-chip:hover { border-color: var(--acc); color: var(--text); }
+
+  /* ── result area ── */
+  #result { display: none; }
+
+  .result-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+  }
+
+  .word-display {
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .verdict-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    border: 1px solid;
+  }
+
+  .badge-verb { background: var(--verb-bg); border-color: var(--verb-border); color: var(--verb-text); }
+  .badge-adj  { background: var(--adj-bg);  border-color: var(--adj-border);  color: var(--adj-text); }
+  .badge-err  { background: var(--err-bg);  border-color: var(--err-border);  color: var(--err-text); }
+  .badge-warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+
+  .confidence {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-left: auto;
+  }
+
+  .conf-bar-wrap {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin-top: 4px;
+    width: 100px;
+  }
+
+  .conf-bar {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--acc);
+    transition: width 0.4s;
+  }
+
+  /* ── analysis panels ── */
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  @media (max-width: 560px) { .panels { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.1rem;
+  }
+
+  .panel-title {
+    font-size: 0.7rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.7rem;
+    font-family: var(--mono);
+  }
+
+  .decomp {
+    display: flex;
+    align-items: baseline;
+    gap: 0;
+    flex-wrap: wrap;
+    font-size: 1.05rem;
+  }
+
+  .stem-part {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .ending-part {
+    color: var(--acc);
+    font-weight: 700;
+  }
+
+  .label-small {
+    font-size: 0.68rem;
+    color: var(--muted);
+    display: block;
+    margin-top: 3px;
+  }
+
+  .base-form {
+    margin-top: 0.7rem;
+    font-size: 0.85rem;
+  }
+
+  .base-form span {
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .rule-list {
+    list-style: none;
+  }
+
+  .rule-list li {
+    font-size: 0.82rem;
+    color: var(--muted);
+    padding: 3px 0;
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+  }
+
+  .rule-list li::before {
+    content: '›';
+    color: var(--acc);
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  /* ── issues box ── */
+  .issue-box {
+    border-radius: 10px;
+    padding: 0.9rem 1.1rem;
+    margin-bottom: 1rem;
+    border: 1px solid;
+    font-size: 0.85rem;
+    line-height: 1.6;
+  }
+
+  .issue-box.error { background: var(--err-bg); border-color: var(--err-border); color: var(--err-text); }
+  .issue-box.warning { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+
+  .issue-title { font-weight: 700; margin-bottom: 0.3rem; }
+
+  /* ── flow steps ── */
+  .flow-section {
+    margin-top: 0.5rem;
+  }
+
+  .flow-title {
+    font-size: 0.7rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.75rem;
+    font-family: var(--mono);
+  }
+
+  .flow-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .flow-step {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+  }
+
+  .flow-step-line {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .flow-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    font-weight: 700;
+    font-family: var(--mono);
+    flex-shrink: 0;
+  }
+
+  .dot-pass { background: #1a3320; color: #52be80; border: 1px solid #2d6a1a; }
+  .dot-fail { background: #2c1010; color: #e57373; border: 1px solid #7b2020; }
+  .dot-skip { background: var(--surface2); color: var(--muted); border: 1px solid var(--border); }
+  .dot-check { background: #1c1830; color: var(--acc); border: 1px solid var(--acc2); }
+
+  .flow-connector {
+    width: 1px;
+    flex: 1;
+    min-height: 14px;
+    background: var(--border);
+    margin: 2px 0;
+  }
+
+  .flow-content {
+    padding-bottom: 14px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .flow-label {
+    font-size: 0.82rem;
+    color: var(--text);
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  .flow-detail {
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-top: 2px;
+    line-height: 1.4;
+  }
+
+  /* ── history ── */
+  .history-section {
+    width: 100%;
+    max-width: 700px;
+  }
+
+  .history-title {
+    font-size: 0.72rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.75rem;
+    font-family: var(--mono);
+  }
+
+  .history-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .history-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 12px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: border-color 0.1s;
+  }
+
+  .history-item:hover { border-color: var(--acc); }
+
+  .hi-badge {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ── limit notice ── */
+  .limit-notice {
+    max-width: 700px;
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.2rem;
+    margin-top: 1rem;
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+
+  .limit-notice strong { color: var(--text); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Korean POS Analyzer</div>
+  <h1>한국어 활용형 판별기</h1>
+  <p class="subtitle">어간 복원 기반 품사 분석 · 어간+어미 분해 · 비문 감지<br>외부 형태소 분석기 없이 순수 규칙 기반으로 동작</p>
+</header>
+
+<div class="main-card">
+  <div class="input-row">
+    <input id="word-input" type="text" placeholder="활용형 입력 (예: 먹은, 예쁜, 공부한…)" maxlength="50" autocomplete="off" spellcheck="false">
+    <button class="analyze-btn" onclick="analyze()">분석</button>
+  </div>
+  <div class="examples">
+    <span class="ex-label">예시:</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">먹은</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">예쁜</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">공부한</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">기본</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">큰다</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">좋은</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">읽는</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">행복한</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">달리는</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">추운</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">읽었다</span>
+    <span class="ex-chip" onclick="setAndAnalyze(this)">아름답다</span>
+  </div>
+</div>
+
+<div id="result" class="main-card"></div>
+
+<div class="history-section" id="history-section" style="display:none">
+  <div class="history-title">최근 분석 기록</div>
+  <div class="history-list" id="history-list"></div>
+</div>
+
+<div class="limit-notice">
+  <strong>규칙 기반 시스템의 한계:</strong>
+  동음이의어(예: '작은' = 형용사 vs 고유명사), 신조어, 비표준 방언, 매우 이불규칙 활용 등은 정확히 판별하지 못할 수 있습니다.
+  형태소 분석기(Mecab, Kkma)를 사용하면 더 높은 정확도를 얻을 수 있습니다. 이 도구는 <strong>고등학교 문법 수준의 규칙</strong>을 코드로 구현한 학습용 판별기입니다.
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════════════
+   유니코드 한글 분리 유틸리티
+══════════════════════════════════════════════════════════════ */
+const CHO  = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+const JUNG = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
+const JONG = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+
+function decompose(ch) {
+  const code = ch.charCodeAt(0) - 0xAC00;
+  if (code < 0 || code > 11171) return null;
+  const jong = code % 28;
+  const jung = Math.floor(code / 28) % 21;
+  const cho  = Math.floor(code / 28 / 21);
+  return { cho: CHO[cho], jung: JUNG[jung], jong: JONG[jong] };
+}
+
+function compose(cho, jung, jong = '') {
+  const ci = CHO.indexOf(cho), vi = JUNG.indexOf(jung), fi = JONG.indexOf(jong);
+  if (ci < 0 || vi < 0 || fi < 0) return null;
+  return String.fromCharCode(0xAC00 + (ci * 21 + vi) * 28 + fi);
+}
+
+function getJong(ch) {
+  const d = decompose(ch);
+  return d ? d.jong : '';
+}
+
+function setJong(ch, jong) {
+  const d = decompose(ch);
+  if (!d) return ch;
+  return compose(d.cho, d.jung, jong) || ch;
+}
+
+function isHangul(ch) {
+  const c = ch.charCodeAt(0);
+  return (c >= 0xAC00 && c <= 0xD7A3) || (c >= 0x3131 && c <= 0x318E);
+}
+
+function endsWithJamo(word, jamo) {
+  if (!word) return false;
+  const last = word[word.length - 1];
+  if (last === jamo) return true;
+  const d = decompose(last);
+  return d && d.jong === jamo;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   어기(stem) 사전 — 판별 핵심
+   동사/형용사 어간 목록을 보유하며 어간 복원 결과를 검증
+══════════════════════════════════════════════════════════════ */
+
+// 빈번한 불규칙 어간 목록 (형용사)
+const ADJ_STEMS_KNOWN = new Set([
+  '예쁘','작','크','높','낮','넓','좁','깊','얕','빠르','느리',
+  '많','적','좋','나쁘','따뜻','차','춥','덥','시원','맛있','맛없',
+  '재미있','재미없','어렵','쉽','기쁘','슬프','아름답','무겁','가볍',
+  '밝','어둡','강','약','부드럽','딱딱','편리','불편','중요','필요',
+  '행복','불행','건강','아프','힘들','편','새롭','오래되','익','날',
+  '달','쓰','시','떫','매','짜','싱겁','구리','고귀','값지','너그럽',
+  '부끄럽','귀찮','바쁘','가난','부유','나이 들','젊','늙','아깝',
+  '신기','따','미','고','뜨겁','위험','안전','간편','복잡','단순',
+  '아득','막연','분명','확실','불확실','당연','자연스럽','어색',
+  '이상','정상','특별','평범','일반','색다르','가지각색','다양',
+  '똑같','다르','비슷','유사','독특','흔','드물','이르','늦','빠르',
+  '느리','조용','시끄럽','화려','소박','화창','흐리','맑','지저분',
+  '깨끗','지독','약','강','독','순','부드럽','거칠','날카롭','무디',
+  '솔직','거짓','진실','정직','솔직','신뢰롭','신비롭','영롱',
+]);
+
+// 빈번한 동사 어간 목록
+const VERB_STEMS_KNOWN = new Set([
+  '먹','보','오','가','하','오','자','쓰','읽','듣','앉','서','걷',
+  '달리','뛰','날','헤엄치','말','울','웃','자','일어나','눕','기다리',
+  '부르','만들','요리','씻','청소','공부','운동','연습','노래','연주',
+  '그리','쓰','찍','붙','떼','열','닫','켜','끄','잡','놓','던지',
+  '받','주','사','팔','돕','배우','가르치','알','모르','생각','느끼',
+  '원','바라','꿈꾸','계획','결정','선택','시작','끝','완성','포기',
+  '계속','반복','변','성장','발전','노력','준비','출발','도착','귀환',
+  '떠나','돌아오','방문','만나','헤어지','사랑','미워','싫어','좋아',
+  '즐기','슬퍼하','기뻐하','화내','참','행동','움직','정지','멈추',
+  '찾','발견','확인','검토','분석','조사','연구','개발','제작','발표',
+  '제출','신청','요청','허락','거절','설명','이해','공유','전달',
+]);
+
+/* ══════════════════════════════════════════════════════════════
+   어간 복원 규칙 엔진
+══════════════════════════════════════════════════════════════ */
+
+/*
+  tryRestoreStem(word, endingPattern) → { stem, irregType, ending, restored }
+  어미 패턴을 떼어내고 어간을 복원한다.
+  irregType: 'ㅂ불규칙'|'ㄷ불규칙'|'ㄹ탈락'|'으탈락'|'ㅅ불규칙'|'ㅎ불규칙'|'규칙'|null
+*/
+
+function tryRestoreStem(word) {
+  const results = [];
+
+  // 1. 직접 어미 탐지 — 마지막 1~3글자 패턴
+  const patterns = [
+    // 패턴, ending표시, 추가 어간 복원 함수
+    // ─ 동사 전용 어미 ─
+    { rx: /는$/, tag: '동사', ending: '-는', restore: (w) => restoreVstem(w.slice(0,-1)) },
+    { rx: /는다$/, tag: '동사', ending: '-는다', restore: (w) => restoreVstem(w.slice(0,-2)) },
+    { rx: /ㄴ다$/, tag: '동사', ending: '-ㄴ다', restore: (w) => restoreFinalJong(w.slice(0,-1), 'ㄴ', null) },
+    { rx: /자$/, tag: '동사', ending: '-자', restore: (w) => [{stem: w.slice(0,-1), irr: '규칙'}] },
+    { rx: /어라$/, tag: '동사', ending: '-어라', restore: (w) => [{stem: w.slice(0,-2), irr: '규칙'}] },
+    { rx: /아라$/, tag: '동사', ending: '-아라', restore: (w) => [{stem: w.slice(0,-2), irr: '규칙'}] },
+    { rx: /거라$/, tag: '동사', ending: '-거라', restore: (w) => [{stem: w.slice(0,-2), irr: '규칙'}] },
+    { rx: /었다$/, tag: '동사', ending: '-었다', restore: (w) => restoreEoss(w.slice(0,-2)) },
+    { rx: /았다$/, tag: '동사', ending: '-았다', restore: (w) => restoreAss(w.slice(0,-2)) },
+    { rx: /겠다$/, tag: '동사', ending: '-겠다', restore: (w) => restoreVstem(w.slice(0,-2)) },
+    { rx: /겠습니다$/, tag: '동사', ending: '-겠습니다', restore: (w) => restoreVstem(w.slice(0,-5)) },
+    { rx: /습니다$/, tag: '동사', ending: '-습니다', restore: (w) => restoreVstem(w.slice(0,-4)) },
+    { rx: /ㅂ니다$/, tag: '동사', ending: '-ㅂ니다', restore: (w) => restoreFinalJong(w.slice(0,-2), 'ㅂ', null) },
+    { rx: /었습니다$/, tag: '동사', ending: '-었습니다', restore: (w) => restoreEoss(w.slice(0,-5)) },
+    { rx: /았습니다$/, tag: '동사', ending: '-았습니다', restore: (w) => restoreAss(w.slice(0,-5)) },
+
+    // ─ 형용사 전용 어미 ─
+    { rx: /겠다$/, tag: '형용사', ending: '-겠다', restore: (w) => restoreVstem(w.slice(0,-2)) },
+    { rx: /다$/, tag: '형용사', ending: '-다(기본형)', restore: (w) => [{stem: w.slice(0,-1), irr: '규칙'}] },
+
+    // ─ 공통 어미 (동사+형용사) — 판정은 어간 검증으로 ─
+    { rx: /한$/, tag: null, ending: '-ㄴ(하다)', restore: (w) => [{stem: w.slice(0,-1)+'하', irr: '규칙'}] },
+    { rx: /은$/, tag: null, ending: '-은', restore: (w) => restoreEun(w.slice(0,-1)) },
+    { rx: /ㄴ$/, tag: null, ending: '-ㄴ', restore: (w) => restoreFinalJong(w, 'ㄴ', null) },
+    { rx: /운$/, tag: null, ending: '-운(ㅂ불규칙)', restore: (w) => [{stem: w.slice(0,-1)+'ㅂ', irr: 'ㅂ불규칙', synthetic: true}] },
+    { rx: /은$/, tag: null, ending: '-은(ㅂ불규칙)', restore: (w) => [{stem: w.slice(0,-1)+'ㅂ', irr: 'ㅂ불규칙', synthetic: true}] },
+    { rx: /는$/, tag: null, ending: '-는', restore: (w) => restoreVstem(w.slice(0,-1)) },
+    { rx: /다$/, tag: null, ending: '-다', restore: (w) => [{stem: w.slice(0,-1), irr: '규칙'}] },
+    { rx: /었다$/, tag: null, ending: '-었다', restore: (w) => restoreEoss(w.slice(0,-2)) },
+    { rx: /았다$/, tag: null, ending: '-았다', restore: (w) => restoreAss(w.slice(0,-2)) },
+  ];
+
+  return patterns;
+}
+
+/* 특정 종성을 떼어내고 어간을 복원 */
+function restoreFinalJong(word, jong, nextJong) {
+  if (!word) return [];
+  const last = word[word.length - 1];
+  const d = decompose(last);
+  if (!d) return [];
+  if (d.jong === jong) {
+    // 받침이 이미 있으면 제거
+    const stem = word.slice(0,-1) + setJong(last, nextJong || '');
+    return [{stem, irr: '규칙'}];
+  }
+  return [];
+}
+
+/* '-는' 어미 처리: ㄹ 탈락 검사 */
+function restoreVstem(stem) {
+  if (!stem) return [];
+  const results = [{stem, irr: '규칙'}];
+  // ㄹ 탈락 가능성
+  results.push({stem: stem + compose('ㄹ','ㅡ','ㄹ') || stem + 'ㄹ', irr: 'ㄹ탈락', synthetic: true});
+  return results;
+}
+
+/* '-은' 처리 */
+function restoreEun(stem) {
+  if (!stem) return [];
+  const results = [{stem, irr: '규칙'}];
+  // 으 탈락 후 은: 어간이 으로 끝날 수 있음
+  results.push({stem: stem + '으', irr: '으탈락가능', synthetic: true});
+  // ㅅ 불규칙: 은 → 어간 끝이 ㅅ이었을 수 있음
+  const last = stem[stem.length - 1];
+  const d = decompose(last);
+  if (d && d.jong === '') {
+    const withS = stem.slice(0,-1) + setJong(last, 'ㅅ');
+    results.push({stem: withS, irr: 'ㅅ불규칙', synthetic: true});
+  }
+  return results;
+}
+
+/* '-었다' 어미: 이미 어간 추정 */
+function restoreEoss(stem) {
+  if (!stem) return [];
+  return [{stem, irr: '규칙'}];
+}
+
+/* '-았다' 어미 */
+function restoreAss(stem) {
+  if (!stem) return [];
+  return [{stem, irr: '규칙'}];
+}
+
+/* ══════════════════════════════════════════════════════════════
+   메인 분석 엔진
+══════════════════════════════════════════════════════════════ */
+
+function analyzeWord(raw) {
+  const word = raw.trim();
+  const steps = [];
+  const issues = [];
+
+  // ── STEP 0: 기본 검증 ──────────────────────────────────────
+  if (!word) return { verdict: 'error', msg: '입력 없음', steps, issues };
+
+  steps.push({ label: '입력 검증', detail: `"${word}" — 총 ${word.length}음절`, status: 'check' });
+
+  // 공백 포함 (문장 단위 입력 감지)
+  if (/\s/.test(word)) {
+    issues.push({ type: 'warning', title: '문장 입력 감지', body: '단어 단위 입력을 권장합니다. 마지막 어절만 분석합니다.' });
+    const lastWord = word.split(/\s+/).pop();
+    return { ...analyzeWord(lastWord), originalInput: word };
+  }
+
+  // 비한글 혼합
+  const hasNonHangul = [...word].some(c => c !== ' ' && !isHangul(c));
+  if (hasNonHangul) {
+    issues.push({ type: 'warning', title: '비한글 문자 포함', body: '한글 외 문자가 포함되어 있어 분석이 부정확할 수 있습니다.' });
+  }
+
+  // 너무 긴 문자열 (비정상 입력)
+  if (word.length > 10) {
+    issues.push({ type: 'error', title: '비정상 입력 감지', body: `입력이 ${word.length}음절로 너무 깁니다. 단일 활용형 단어(보통 2~6음절)를 입력하세요.` });
+    return { verdict: 'unknown', label: '알 수 없음', confidence: 0, steps, issues, word };
+  }
+
+  steps.push({ label: '어미 패턴 탐지 시작', detail: '마지막 음절부터 역방향으로 어미 패턴 매칭', status: 'check' });
+
+  // ── STEP 1: 어미 패턴 매칭 ────────────────────────────────
+  const matchResult = matchEnding(word);
+
+  if (!matchResult) {
+    steps.push({ label: '어미 패턴 없음', detail: '활용형 어미가 감지되지 않음 → 체언/부사/미확인', status: 'fail' });
+    issues.push({ type: 'warning', title: '활용형 아님', body: '어미 패턴이 감지되지 않습니다. 체언(명사 등)이거나 어미가 생략된 형태일 수 있습니다.' });
+    return { verdict: 'unknown', label: '활용형 아님', sublabel: '체언·부사·미확인', confidence: 85, steps, issues, word, noEnding: true };
+  }
+
+  const { stem, ending, endingTag, irregType } = matchResult;
+  steps.push({ label: `어미 탐지: ${ending}`, detail: `어간 후보: "${stem}" / 불규칙: ${irregType || '해당없음'}`, status: 'pass' });
+
+  // ── STEP 2: 비문(비표준 활용) 검사 ───────────────────────
+  const ungrammatical = checkUngrammatical(word, stem, ending, endingTag);
+  if (ungrammatical) {
+    steps.push({ label: '비문 감지', detail: ungrammatical, status: 'fail' });
+    issues.push({ type: 'error', title: '비표준 활용형 (비문)', body: ungrammatical });
+    return { verdict: 'error', label: '비문', confidence: 88, steps, issues, word, stem, ending };
+  }
+
+  // ── STEP 3: 어미가 품사를 직접 결정할 경우 ───────────────
+  if (endingTag === '동사' || endingTag === '형용사') {
+    steps.push({ label: `어미로 품사 확정: ${endingTag}`, detail: `"${ending}" 어미는 ${endingTag} 전용 어미`, status: 'pass' });
+    const conf = endingTag === '동사' ? 92 : 90;
+    return buildResult(endingTag, word, stem, ending, irregType, conf, steps, issues);
+  }
+
+  // ── STEP 4: '-ㄴ/은' — 어간 복원 후 판별 ─────────────────
+  steps.push({ label: '어간 검증 단계 진입', detail: `"-ㄴ/-은/-한" 공통 어미 → 어간 "${stem}"으로 품사 판별`, status: 'check' });
+
+  const posResult = determinePOSByStem(stem, ending, irregType, word);
+  steps.push(...posResult.steps);
+
+  return buildResult(posResult.pos, word, stem, ending, irregType, posResult.confidence, steps, issues, posResult.baseForm);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   어미 매칭
+══════════════════════════════════════════════════════════════ */
+
+function matchEnding(word) {
+  // 우선순위 순 — 긴 어미부터 매칭
+  const rules = [
+    // 동사 전용
+    { pat: /었습니다$/, ending: '-었습니다', tag: '동사', off: 5 },
+    { pat: /았습니다$/, ending: '-았습니다', tag: '동사', off: 5 },
+    { pat: /겠습니다$/, ending: '-겠습니다', tag: '동사', off: 5 },
+    { pat: /습니다$/, ending: '-습니다', tag: '동사', off: 4 },
+    { pat: /었다$/, ending: '-었다', tag: '동사', off: 2 },
+    { pat: /았다$/, ending: '-았다', tag: '동사', off: 2 },
+    { pat: /겠다$/, ending: '-겠다', tag: '동사', off: 2 },
+    { pat: /는다$/, ending: '-는다', tag: '동사', off: 2 },
+    { pat: /는$/, ending: '-는', tag: '동사', off: 1 },
+    { pat: /어라$/, ending: '-어라', tag: '동사', off: 2 },
+    { pat: /아라$/, ending: '-아라', tag: '동사', off: 2 },
+    { pat: /거라$/, ending: '-거라', tag: '동사', off: 2 },
+    { pat: /자$/, ending: '-자', tag: '동사', off: 1, minLen: 2 },
+    // '-ㄴ다': 끝 음절의 받침이 ㄴ이고 그 전이 동사 어간인 경우
+    // 특수: 'ㄴ다'는 직접 자모로 끝나는 경우는 없음. 대신 받침 ㄴ인 음절 + 다
+    // 예: '먹는다' → matches /는다/, '간다' → 간 = 가+ㄴ → 처리
+
+    // 형용사 전용
+    // 없음 — 기본형(-다)은 동사와 공유. 관형사형으로만 구분.
+
+    // 공통
+    { pat: /다$/, ending: '-다', tag: null, off: 1, minLen: 2 },
+    { pat: /한$/, ending: '-ㄴ(하다형)', tag: null, off: 1, hada: true },
+    { pat: /운$/, ending: '-운(ㅂ불규칙)', tag: null, off: 1, bIrr: true },
+    { pat: /은$/, ending: '-은', tag: null, off: 1 },
+  ];
+
+  // '-ㄴ다' 패턴 (받침이 ㄴ이고 다음 자가 다): 간다, 선다, 운다
+  // 실제로 '간다' 에서 '가' 어간 + '-ㄴ다' 어미
+  const lastTwo = word.slice(-2);
+  if (lastTwo.length === 2) {
+    const secondLast = word[word.length - 2];
+    const last = word[word.length - 1];
+    if (last === '다' || last === decompose(last)) {
+      const d = decompose(secondLast);
+      if (d && d.jong === 'ㄴ') {
+        // '간다' → stem = 가 (받침 ㄴ 떼고)
+        const stemChar = setJong(secondLast, '');
+        if (stemChar) {
+          return {
+            stem: word.slice(0, -2) + stemChar,
+            ending: '-ㄴ다',
+            endingTag: '동사',
+            irregType: '규칙'
+          };
+        }
+      }
+    }
+  }
+
+  // '-ㄴ' 단독 (받침 ㄴ 처리): 예쁜 → 예쁘 + ㄴ, 먹은 → 먹 + 은
+  // 받침이 ㄴ인 마지막 글자
+  const lastChar = word[word.length - 1];
+  const dLast = decompose(lastChar);
+
+  for (const rule of rules) {
+    if (rule.minLen && word.length < rule.minLen) continue;
+    if (!rule.pat.test(word)) continue;
+
+    let stem = word.slice(0, -rule.off);
+    let irregType = '규칙';
+
+    // 하다형 처리: 공부한 → 어간 = 공부하
+    if (rule.hada) {
+      stem = word.slice(0, -1); // '공부한' → '공부하'로 (한→하 변환)
+      // 실제: '한' 앞에 오는 어간 '공부하' — 즉 stem = word.slice(0,-1)+'하' 아니라
+      // '한'에서 한='하'+ㄴ이므로 stem = word.slice(0,-1) + '하'
+      // '공부한' → stem = '공부하'
+      stem = word.slice(0, -1);
+      // '한'을 '하'로 변환
+      const hChar = setJong(word[word.length - 1], '');
+      stem = word.slice(0, -1) + (hChar || '하');
+      irregType = '하다형';
+    }
+
+    // ㅂ불규칙 처리: 추운 → 춥, 더운 → 덥
+    if (rule.bIrr) {
+      // '운'에서 어간 끝이 ㅂ이었음
+      const b = stem[stem.length - 1];
+      const db = decompose(b);
+      if (db) {
+        const withB = stem.slice(0, -1) + setJong(b, 'ㅂ');
+        stem = withB;
+        irregType = 'ㅂ불규칙';
+      }
+    }
+
+    return { stem, ending: rule.ending, endingTag: rule.tag, irregType };
+  }
+
+  // '-ㄴ' 받침 처리: 예쁜(예쁘+ㄴ), 큰(크+ㄴ), 먹은(먹+ㄴ)
+  if (dLast && dLast.jong === 'ㄴ') {
+    // 마지막 글자에서 받침 ㄴ을 떼어낸다
+    const noJong = setJong(lastChar, '');
+    let stem;
+    let ending;
+    if (noJong) {
+      // 받침 ㄴ이 어미의 ㄴ: 예쁜 → 예쁘+ㄴ
+      stem = word.slice(0,-1) + noJong;
+      // 으 탈락 검사: 받침없는 어절 + 으 복원 시도
+      // 예쁘 → 예쁘다 가능
+      ending = '-ㄴ(관형사형)';
+    } else {
+      stem = word.slice(0,-1);
+      ending = '-ㄴ';
+    }
+    return { stem, ending, endingTag: null, irregType: '규칙' };
+  }
+
+  return null;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   비문 검사
+══════════════════════════════════════════════════════════════ */
+
+function checkUngrammatical(word, stem, ending, endingTag) {
+  // '큰다': 크다는 형용사라 '-ㄴ다' 결합 불가
+  if (ending === '-ㄴ다' || ending === '-는다' || ending === '-는') {
+    // 어간이 형용사 전용 어간 목록에 있으면 비문
+    // 규칙: 형용사 어간 + '-ㄴ다/-는다' = 비문
+    if (ADJ_STEMS_KNOWN.has(stem) || isLikelyAdjectiveStem(stem)) {
+      return `"${word}": 형용사 어간 "${stem}"에 동사 어미 "${ending}"을 결합하는 것은 비문입니다. (예: 크다→큰다 ✗)`;
+    }
+  }
+
+  // 지나치게 짧은 어간 (1자 미만)
+  if (stem.length === 0) {
+    return `어간이 비어 있습니다. 비정상 활용형입니다.`;
+  }
+
+  return null;
+}
+
+/* 형용사 어간 휴리스틱 */
+function isLikelyAdjectiveStem(stem) {
+  if (ADJ_STEMS_KNOWN.has(stem)) return true;
+  // 크/작/높/낮 같은 1음절 어간
+  const oneCharAdj = new Set(['크','작','높','낮','넓','좁','깊','얕','많','적','좋','나쁘','달','쓰','시','떫','매','짜','밝','강','약','새','고']);
+  if (oneCharAdj.has(stem)) return true;
+  return false;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   어간으로 품사 결정
+══════════════════════════════════════════════════════════════ */
+
+function determinePOSByStem(stem, ending, irregType, word) {
+  const steps = [];
+
+  // 복원된 기본형 후보들
+  const candidateBases = restoreBaseForm(stem, irregType);
+  steps.push({ label: '기본형 복원 시도', detail: `후보: ${candidateBases.map(c=>c.form).join(', ')}`, status: 'check' });
+
+  for (const candidate of candidateBases) {
+    const { form, note } = candidate;
+    const stemKey = form.replace(/다$/, '');
+
+    // 형용사 어간 사전 확인
+    if (ADJ_STEMS_KNOWN.has(stemKey)) {
+      steps.push({ label: `형용사 어간 확인: "${stemKey}"`, detail: `"${form}" → 형용사로 확정`, status: 'pass' });
+      return { pos: '형용사', confidence: 90, steps, baseForm: form };
+    }
+
+    // 동사 어간 사전 확인
+    if (VERB_STEMS_KNOWN.has(stemKey)) {
+      steps.push({ label: `동사 어간 확인: "${stemKey}"`, detail: `"${form}" → 동사로 확정`, status: 'pass' });
+      return { pos: '동사', confidence: 90, steps, baseForm: form };
+    }
+
+    // 하다 동사: 공부하다, 청소하다
+    if (form.endsWith('하다')) {
+      const noun = form.slice(0, -2);
+      steps.push({ label: `하다동사 후보: "${form}"`, detail: `명사 "${noun}" + 하다 → 동사로 판정`, status: 'pass' });
+      return { pos: '동사', confidence: 88, steps, baseForm: form };
+    }
+  }
+
+  // 어미 기반 휴리스틱 (사전에 없는 경우)
+  steps.push({ label: '사전 외 어간 — 어미 휴리스틱 적용', detail: '', status: 'check' });
+
+  if (ending.includes('ㅂ불규칙') || ending === '-운(ㅂ불규칙)') {
+    // ㅂ불규칙: 추운→춥다(형용사), 도운→돕다(동사)
+    const adjBIrr = new Set(['춥','덥','가볍','무겁','차갑','따뜻','뜨겁','시원','부드럽','아름답','가깝','어렵','쉽','부끄럽','즐겁','기쁘','슬프']);
+    const verbBIrr = new Set(['돕','줍','굽','입','씹']);
+    if (adjBIrr.has(stem)) {
+      steps.push({ label: `ㅂ불규칙 형용사: "${stem}"`, detail: '', status: 'pass' });
+      return { pos: '형용사', confidence: 87, steps, baseForm: stem+'다' };
+    }
+    if (verbBIrr.has(stem)) {
+      steps.push({ label: `ㅂ불규칙 동사: "${stem}"`, detail: '', status: 'pass' });
+      return { pos: '동사', confidence: 87, steps, baseForm: stem+'다' };
+    }
+  }
+
+  // 마지막 수단: 어간 모음 패턴 분석
+  const posGuess = guessPOSByPattern(stem);
+  steps.push({ label: `패턴 추론: "${posGuess.pos}"`, detail: posGuess.reason, status: 'check' });
+  return { pos: posGuess.pos, confidence: posGuess.conf, steps, baseForm: candidateBases[0]?.form };
+}
+
+/* 기본형 복원 */
+function restoreBaseForm(stem, irregType) {
+  const results = [];
+  if (!stem) return results;
+
+  const last = stem[stem.length - 1];
+  const d = decompose(last);
+
+  // 1. 그대로 + 다
+  results.push({ form: stem + '다', note: '직접' });
+
+  // 2. 으 탈락: 어간 마지막이 모음(받침없음)이면 '으' 복원 가능
+  if (d && d.jong === '') {
+    results.push({ form: stem + '으다', note: '으복원' });
+  }
+
+  // 3. ㅂ불규칙
+  if (irregType === 'ㅂ불규칙') {
+    // 어간에서 ㅂ 붙인 형태
+    const withB = setJong(last, 'ㅂ');
+    if (withB) results.push({ form: stem.slice(0,-1) + withB + '다', note: 'ㅂ불규칙' });
+  }
+
+  // 4. 하다형
+  if (irregType === '하다형') {
+    results.push({ form: stem + '다', note: '하다' });
+  }
+
+  // 5. ㄷ불규칙: 걷다, 듣다 (걸→걷)
+  if (d && d.jong === 'ㄹ') {
+    const withD = stem.slice(0,-1) + setJong(last, 'ㄷ');
+    if (withD) results.push({ form: withD + '다', note: 'ㄷ불규칙' });
+  }
+
+  // 6. ㅅ불규칙: 나은→낫다
+  if (d && d.jong === '') {
+    const withS = stem.slice(0,-1) + setJong(last, 'ㅅ');
+    if (withS) results.push({ form: withS + '다', note: 'ㅅ불규칙' });
+  }
+
+  return results;
+}
+
+/* 패턴 기반 추론 */
+function guessPOSByPattern(stem) {
+  const last = stem[stem.length - 1];
+  const d = decompose(last);
+
+  // 어간 끝이 '하'이면 동사(-하다)
+  if (last === '하' || (d && d.cho === 'ㅎ' && d.jung === 'ㅏ' && d.jong === '')) {
+    return { pos: '동사', conf: 75, reason: '어간 끝이 "하" — 동사(하다형) 가능성' };
+  }
+
+  // 어간 끝 자음이 없으면(모음 어간) → 형용사 가능성 높음 (예쁘다, 좋다...)
+  if (d && d.jong === '') {
+    return { pos: '형용사', conf: 60, reason: '모음 어간 종료 → 형용사 가능성 우세 (불확실)' };
+  }
+
+  // 기본 동사 추정
+  return { pos: '동사', conf: 55, reason: '자음 어간 종료 → 동사 가능성 우세 (불확실)' };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   결과 빌더
+══════════════════════════════════════════════════════════════ */
+
+function buildResult(pos, word, stem, ending, irregType, confidence, steps, issues, baseForm) {
+  baseForm = baseForm || (stem + '다');
+  return { verdict: pos === '동사' ? 'verb' : 'adj', label: pos, word, stem, ending, irregType, confidence, baseForm, steps, issues };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   체언 감지 (어미 없음 경우)
+══════════════════════════════════════════════════════════════ */
+
+// 단어가 일반적으로 체언(명사)인지 빠르게 확인하는 보조 함수
+// 어미가 없고 마지막 글자 받침이 ㄴ이면 "체언인데 형용사 오판" 차단
+function looksLikeNoun(word) {
+  // 간단: 활용 어미가 없고 받침이 명사 패턴이면
+  const last = word[word.length - 1];
+  const d = decompose(last);
+  // 받침 ㄴ이지만 어미가 아닌 명사: 기본, 연습, 전통 등
+  // 패턴: 어간 복원 후 기본형이 형용사/동사 어간 사전에 없음
+  return true; // matchEnding이 null 반환하면 체언으로 처리
+}
+
+/* ══════════════════════════════════════════════════════════════
+   UI 렌더링
+══════════════════════════════════════════════════════════════ */
+
+const history = [];
+
+function setAndAnalyze(el) {
+  document.getElementById('word-input').value = el.textContent.trim();
+  analyze();
+}
+
+function analyze() {
+  const input = document.getElementById('word-input');
+  const word = input.value.trim();
+  if (!word) return;
+
+  const result = analyzeWord(word);
+  renderResult(result);
+  addHistory(result);
+}
+
+document.getElementById('word-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') analyze();
+});
+
+function renderResult(r) {
+  const el = document.getElementById('result');
+  el.style.display = 'block';
+
+  const displayWord = r.originalInput || r.word || '?';
+
+  // 배지 선택
+  let badgeClass, badgeText, badgeIcon;
+  if (r.verdict === 'verb') {
+    badgeClass = 'badge-verb'; badgeText = '동사'; badgeIcon = '▶';
+  } else if (r.verdict === 'adj') {
+    badgeClass = 'badge-adj'; badgeText = '형용사'; badgeIcon = '◆';
+  } else if (r.verdict === 'error') {
+    badgeClass = 'badge-err'; badgeText = '비문 / 오류'; badgeIcon = '✗';
+  } else {
+    badgeClass = 'badge-warn'; badgeText = r.sublabel || '미확인'; badgeIcon = '?';
+  }
+
+  // 이슈 박스
+  const issueHTML = (r.issues || []).map(i => `
+    <div class="issue-box ${i.type}">
+      <div class="issue-title">${i.type === 'error' ? '⚠ ' : '⚡ '}${i.title}</div>
+      <div>${i.body}</div>
+    </div>
+  `).join('');
+
+  // 분석 패널
+  const panelsHTML = (r.stem || r.ending) ? `
+    <div class="panels">
+      <div class="panel">
+        <div class="panel-title">분해 결과</div>
+        <div class="decomp">
+          <div>
+            <span class="stem-part">${escH(r.stem || '')}</span><span class="ending-part">${escH(endingDisplay(r.ending || ''))}</span>
+            <span class="label-small">어간 + 어미</span>
+          </div>
+        </div>
+        ${r.baseForm ? `<div class="base-form">기본형: <span>${escH(r.baseForm)}</span></div>` : ''}
+        ${r.irregType && r.irregType !== '규칙' ? `<div class="base-form">불규칙: <span>${escH(r.irregType)}</span></div>` : ''}
+      </div>
+      <div class="panel">
+        <div class="panel-title">판별 근거</div>
+        <ul class="rule-list">
+          ${getRuleExplanation(r).map(t => `<li>${escH(t)}</li>`).join('')}
+        </ul>
+      </div>
+    </div>
+  ` : '';
+
+  // 판별 흐름
+  const stepsHTML = (r.steps || []).map((s, i) => {
+    const isLast = i === (r.steps.length - 1);
+    let dotClass = 'dot-check';
+    if (s.status === 'pass') dotClass = 'dot-pass';
+    if (s.status === 'fail') dotClass = 'dot-fail';
+    if (s.status === 'skip') dotClass = 'dot-skip';
+
+    return `
+      <div class="flow-step">
+        <div class="flow-step-line">
+          <div class="flow-dot ${dotClass}">${i+1}</div>
+          ${!isLast ? '<div class="flow-connector"></div>' : ''}
+        </div>
+        <div class="flow-content">
+          <div class="flow-label">${escH(s.label)}</div>
+          ${s.detail ? `<div class="flow-detail">${escH(s.detail)}</div>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const confPct = r.confidence || 0;
+
+  el.innerHTML = `
+    <div class="result-header">
+      <div class="word-display">${escH(displayWord)}</div>
+      <div class="verdict-badge ${badgeClass}">${badgeIcon} ${badgeText}</div>
+      <div class="confidence">
+        <div>신뢰도 ${confPct}%</div>
+        <div class="conf-bar-wrap"><div class="conf-bar" style="width:${confPct}%"></div></div>
+      </div>
+    </div>
+    ${issueHTML}
+    ${panelsHTML}
+    <div class="flow-section">
+      <div class="flow-title">판별 흐름</div>
+      <div class="flow-steps">${stepsHTML}</div>
+    </div>
+  `;
+
+  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function endingDisplay(ending) {
+  // 어미 표시 정제
+  return ending.replace('(ㅂ불규칙)', '').replace('(하다형)', '').replace('(관형사형)', '');
+}
+
+function getRuleExplanation(r) {
+  const lines = [];
+  if (r.verdict === 'verb') {
+    lines.push(`어미 "${r.ending}" 또는 어간 패턴으로 동사 판정`);
+    if (r.ending?.includes('는')) lines.push('"-는" 어미는 동사 현재 관형사형 전용');
+    if (r.ending?.includes('ㄴ다')) lines.push('"-ㄴ다/-는다" 어미는 동사 평서문 전용');
+    if (r.irregType === '하다형') lines.push('"X하다" 형태는 동사(혹은 형용사) 복합 어간');
+    if (r.baseForm) lines.push(`기본형 복원: ${r.baseForm}`);
+  } else if (r.verdict === 'adj') {
+    lines.push(`어간 "${r.stem}"이 형용사 어간 목록에 해당`);
+    if (r.ending?.includes('ㄴ') || r.ending?.includes('은')) {
+      lines.push('"-ㄴ/-은" 어미 + 형용사 어간 → 형용사 현재 관형사형');
+    }
+    if (r.irregType === 'ㅂ불규칙') lines.push('ㅂ불규칙: 어간 끝 ㅂ → 모음 앞에서 오/우로');
+    if (r.baseForm) lines.push(`기본형 복원: ${r.baseForm}`);
+  } else if (r.verdict === 'error') {
+    lines.push('형용사 어간 + 동사 전용 어미 → 비문');
+    lines.push('한국어 규범 문법상 허용되지 않는 결합');
+  } else {
+    if (r.noEnding) {
+      lines.push('어미 패턴이 감지되지 않음');
+      lines.push('체언(명사) 또는 부사일 가능성');
+    } else {
+      lines.push('어간이 사전에 없어 확신 불가');
+      lines.push('패턴 기반 추론 결과 (불확실)');
+    }
+  }
+  return lines;
+}
+
+function addHistory(r) {
+  const word = r.originalInput || r.word;
+  if (!word || history.find(h => h.word === word)) return;
+  history.unshift({ word, verdict: r.verdict });
+  if (history.length > 12) history.pop();
+  renderHistory();
+}
+
+function renderHistory() {
+  const sec = document.getElementById('history-section');
+  const list = document.getElementById('history-list');
+  if (!history.length) { sec.style.display = 'none'; return; }
+  sec.style.display = 'block';
+
+  const colorMap = { verb: '#5dade2', adj: '#52be80', error: '#e57373', unknown: '#f9a825' };
+
+  list.innerHTML = history.map(h => `
+    <div class="history-item" onclick="document.getElementById('word-input').value='${escH(h.word)}'; analyze()">
+      <span class="hi-badge" style="background:${colorMap[h.verdict]||'#888'}"></span>
+      ${escH(h.word)}
+    </div>
+  `).join('');
+}
+
+function escH(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// 초기 예시 분석
+window.addEventListener('load', () => {
+  document.getElementById('word-input').value = '먹은';
+  analyze();
+});
+</script>
+</body>
+</html>
